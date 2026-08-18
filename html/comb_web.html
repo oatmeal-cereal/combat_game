@@ -1,0 +1,369 @@
+<html>
+    <head>
+        <title>COMBAT GAME</title>
+        <meta name="viewport" content="width=device-width">
+        <script src="https://unpkg.com/vue@3.0.2"></script>
+        <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js" crossorigin="anonymous"></script>
+        <script src="https://requirejs.org/docs/release/2.3.5/minified/require.js"></script>
+        <style>
+            body {
+                font-family: 'Trebuchet MS', 'Lucida Sans Unicode', 'Lucida Grande', 'Lucida Sans', Arial, sans-serif;
+                font-size: 20px;
+                background-image: linear-gradient(rgb(98, 171, 255), rgb(198, 228, 255));
+                min-height: 100vh;
+                overflow-x: hidden;
+                overflow-y: hidden;
+            }
+            button {
+                font-size: 20px;
+            }
+            #welcome-screen {
+                position: absolute;
+                width: 100%;
+                height: 100%;
+            }
+            #start-btn {
+                width: 10%;
+                height: 60px;
+                font-size: 24px;
+                left: 40%;
+                top: 30%;
+                position: absolute;
+            }
+            .player-stats {
+                width: 200px;
+                height: 45%;
+                border: 1px solid black;
+                background-color: white;
+                padding: 5px;
+            }
+            .minus-plus-btn {
+                position: relative;
+                height: 24px;
+                width: 22px;
+            }
+            #player-view {
+                display: flex;
+                flex-flow: row wrap;
+                height: 80%;
+                max-height: 80%;
+                overflow-y: scroll;
+            }
+            .x-btn {
+                position: relative;
+                float: right;
+                width: 30px;
+                height: 30px;
+            }
+            #fight-arena {
+                display: flex;
+                flex-direction: column;
+            }
+            .arena-side {
+                width: 33%;
+                height: 50%;
+                bottom: 0;
+            }
+            .Player {
+                width: 70px;
+                height: 70px;
+                margin: 20px;
+            }
+            .health-bar-cont {
+                height: 24px;
+                background-color: gray;
+                position: relative;
+                top: 60px;
+            }
+            #player-stats-viewer {
+                position: relative; 
+                float:right; 
+                height: 90%; 
+                width: 15%
+            }
+            #player-control {
+                position: absolute; 
+                bottom: 0; 
+                width: 99%; 
+                height: 35%; 
+                background-color: gray;
+                margin: 10px;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="welcome-screen">
+            <h1 style="text-align:center; color:blue; font-size: 40px">Welcome to the turn-based combat game generator</h1>
+            <button id="start-btn" onclick="togglePlayerCreation()">Start</button>
+        </div>
+        <div id="player-creation" style="display:none">
+            <div>
+                <button onclick="addPlayer()">Add Player</button>
+                <button onclick="checkPlayerConditions(); addPlayersToArena()">Fight</button>
+            </div><br>
+            <div id="error-msg"></div>
+            <h3>Players:</h3>
+            <div id="player-view"></div>
+        </div>
+        <div id="fight-arena" style="display:none">
+            <h3 id="turn-announcer"></h3>
+            <div>
+                <div id="left-side" class="arena-side" style="float: left"></div>
+                <div id="action-log" class="arena-side" style="float:right;background-color: white;border:1px solid black"></div>
+                <div id="right-side" class="arena-side" style="float:right"></div>
+            </div>
+            <div id="player-control">
+                <div id="choice-selector">
+                    <select id="player-select" style="width:100px;height:50px"></select>
+                </div>
+                <div id="player-stats-viewer" class="player-stats">
+                    <div>Muscle: <span id="viewed-player-muscle"></span></div>
+                    <div>Armor: <span id="viewed-player-armor"></span></div>
+                    <div>HP: <span id="viewed-player-hp"></span>/<span id="viewed-player-maxhp"></span></div>
+                </div>
+                <button style="float:right;width:100px;height:60px" onclick="sendSelectedPlayer()">Attack</button>
+            </div>
+        </div>
+        <script>
+            var socket = io();
+
+            const errormsg = document.getElementById('error-msg')
+
+            function checkPlayerConditions() {
+                axios.post('/checkplayerconditions').then(response => {
+                    let data = JSON.stringify(response.data)
+                    data = JSON.parse(data)
+                    errormsg.innerHTML = data
+                    if (data == "") {
+                        toggleFightArena()
+                        return
+                    }
+                })
+            }
+
+            function togglePlayerCreation() {
+                document.getElementById('welcome-screen').style.display = 'none'
+                document.getElementById('player-creation').style.display = 'block'
+                document.getElementById('fight-arena').style.display = 'none'
+            }
+
+            function toggleFightArena() {
+                document.getElementById('welcome-screen').style.display = 'none'
+                document.getElementById('player-creation').style.display = 'none'
+                document.getElementById('fight-arena').style.display = 'block'
+            }
+
+            var minPlusBtns;
+
+            function addEventListeners() {
+                minPlusBtns = document.querySelectorAll('.minus-plus-btn')
+
+                minPlusBtns.forEach(function(btn) {
+                    btn.addEventListener("click", function() {
+                        decIncVal(btn, btn.parentElement)
+                    })
+                })
+
+                nameInputs = document.querySelectorAll('.player-name')
+
+                nameInputs.forEach(function(inp) {
+                    inp.addEventListener("change", function() {
+                        updatePlayerName(inp.parentElement, inp.value)
+                    })
+                })
+            }
+
+            function sanitization() {
+                var allChars = document.getElementById('player-view')
+                if (allChars == null) {
+                    errormsg.innerHTML = "The hell man, do you not want to play???"
+                }
+
+                var stats = ['muscle', 'armor', 'ap', 'hp']
+
+                var playerDivs = document.getElementsByClassName('player-stats')
+
+                for (let i = 0; i < playerDivs.length - 1; i++) {
+                    let divclass = playerDivs[i].classList[0]
+                    if (i != stats.indexOf(divclass)) {
+                        return
+                    }
+                }
+            }
+
+            function decIncVal(element, parent) {
+                var stats = ['muscle', 'armor', 'ap', 'hp']
+
+                //check to see if the player even counts... 
+                //if someone has tried to mess with the class names of the player with 'inspect element', then that player is removed
+
+                //sanitization()
+
+                var elStatType = parent.classList[0] //the type of stat being updated
+                var elStatIndex = stats.indexOf(elStatType) + 1
+                var sign = element.classList[2]
+
+                var allPlayerEls = document.getElementsByClassName("player-stats") //get all elements with class 'Player'
+                var playerElArray = [] //convert it into an array
+                for (let j = 0; j < allPlayerEls.length; j++) {
+                    playerElArray[j] = allPlayerEls[j]
+                }
+                var playerIndex = playerElArray.indexOf(parent.parentElement) //index of the player selected
+
+                //time to update the player on the server side
+                axios.post('/updateplayerstats', {'playerindex': playerIndex, 'statindex': elStatIndex, 'sign': sign}).then(response => {
+                    let data = JSON.stringify(response.data)
+                    data = JSON.parse(data)
+                    document.getElementsByClassName("player-" + elStatType)[playerIndex].innerHTML = data['new_stat_value']
+                    document.getElementsByClassName("stat-pts")[playerIndex].innerHTML = data['new_stat_pts_value']
+                })
+            }
+
+            function updatePlayerName(parent, name) {
+                var allPlayerEls = document.getElementsByClassName("player-stats") //get all elements with class 'Player'
+                var playerElArray = [] //convert it into an array
+                for (let j = 0; j < allPlayerEls.length; j++) {
+                    playerElArray[j] = allPlayerEls[j]
+                }
+                var playerIndex = playerElArray.indexOf(parent.parentElement) //index of the player selected
+
+                axios.post('/updateplayername', {'playerindex': playerIndex, 'name': name})
+            }
+
+            function updatePlayerSide(parent, side) {
+                var allPlayerEls = document.getElementsByClassName("player-stats") //get all elements with class 'Player'
+                var playerElArray = [] //convert it into an array
+                for (let j = 0; j < allPlayerEls.length; j++) {
+                    playerElArray[j] = allPlayerEls[j]
+                }
+                var playerIndex = playerElArray.indexOf(parent.parentElement) //index of the player selected
+
+                axios.post('/updateplayerside', JSON.stringify(playerIndex)).then(response => {
+                    let data = JSON.stringify(response.data)
+                    data = JSON.parse(data)
+                    document.getElementsByClassName("player-side")[playerIndex].innerHTML = data
+                })
+            }
+
+            function addPlayer() {
+                var playerview = document.getElementById('player-view')
+
+                var newplayer = document.createElement('div')
+                newplayer.classList.add('player-stats')
+                newplayer.innerHTML = (`
+                    <div class="name">Enter name: <input size="10" maxlength="20" style="font-size: 20px" class="player-name"></div>
+                    <div class="muscle">Muscle: <span class="player-muscle">0</span><button class="minus-plus-btn muscle-minus minus">-</button><button class="minus-plus-btn muscle-plus plus">+</button></div>
+                    <div class="armor">Armor: <span class="player-armor">0</span><button class="minus-plus-btn armor-minus minus">-</button><button class="minus-plus-btn armor-plus plus">+</button></div>
+                    <div class="ap">Action Points: <span class="player-ap">0</span><button class="minus-plus-btn ap-minus minus">-</button><button class="minus-plus-btn ap-plus plus">+</button></div>
+                    <div class="hp">Health Points: <span class="player-hp">10</span><button class="minus-plus-btn hp-minus minus">-</button><button class="minus-plus-btn hp-plus plus">+</button></div>
+                    <div class="side">Side: <button class="player-side" onclick="updatePlayerSide(this.parentElement, this.innerHTML)">left</button></div>
+                    <div>Stat points left: <span class="stat-pts">30</span></div>
+                    <button class="x-btn">X</button>
+                `)
+                playerview.append(newplayer)
+                axios.post('/addplayer')
+                addEventListeners()
+            }
+
+            function addPlayerEventListeners() {
+                var players = document.querySelectorAll('.Player')
+                players.forEach(function(p) {
+                    p.addEventListener("mouseover", function() {
+                        axios.post('getplayerinfo', JSON.stringify(p.id)).then(response => {
+                            let data = JSON.stringify(response.data)
+                            data = JSON.parse(data)
+                            document.getElementById('viewed-player-muscle').innerHTML = data[0]
+                            document.getElementById('viewed-player-armor').innerHTML = data[1]
+                            document.getElementById('viewed-player-hp').innerHTML = data[2]
+                            document.getElementById('viewed-player-maxhp').innerHTML = data[3]
+                        })
+                    })
+                })
+                createPlayers()
+            }
+
+            function addPlayersToArena() {
+                axios.get('/getplayers').then(response => {
+                    let data = JSON.stringify(response.data)
+                    data = JSON.parse(data)
+                    for (let i = 0; i < data.length; i++) {
+                        let playerdata = data[i]
+                        var leftside = document.getElementById('left-side')
+                        var rightside = document.getElementById('right-side')
+                        var newplayer = document.createElement('div')
+                        newplayer.classList.add("Player")
+                        newplayer.id = playerdata[0]
+                        newplayer.innerHTML = (`
+                            <div style="position:relative; top:-24px; text-align:center">${playerdata[0]}</div>
+                            <div class="health-bar-cont">
+                                <div class="health-bar"></div>
+                            </div>
+                        `)
+                        if (playerdata[6] == "left") {
+                            newplayer.classList.add("left-player")
+                            newplayer.style.backgroundColor = 'orange'
+                            newplayer.style.float = 'right'
+                            leftside.append(newplayer)
+                        } else {
+                            newplayer.classList.add("right-player")
+                            newplayer.style.backgroundColor = 'green'
+                            newplayer.style.float = 'left'
+                            rightside.append(newplayer)
+                        }
+                    }
+                    addPlayerEventListeners()
+                }) 
+            }
+
+            function createPlayers() {
+                axios.post('/createplayers')
+                playGame()
+            }
+
+            function playGame() {
+                console.log('game is happening')
+                var running = true
+
+                while (true) {
+                    var number_of_left_players = document.querySelectorAll('.left-player').length
+                    var number_of_right_players = document.querySelectorAll('.right-player').length
+                    if (number_of_left_players == 0 || number_of_right_players == 0) {
+                        console.log("oh no")
+                        break
+                    }
+                    updatePlayerSelect()
+                    var playerselected = null
+                    while (playerselected == null) {
+                        var playerselected = document.getElementById('player-select')
+                    }
+                    var selectedplayerindex = playerselected.options[playerselected.selectedIndex].value
+                    axios.post('playermakesmove')
+                }
+            }
+
+            function updatePlayerSelect() {
+                axios.post('/getplayerturn').then(response => {
+                    let data = JSON.stringify(response.data)
+                    data = JSON.parse(data)
+                    console.log(data)
+                    document.getElementById('turn-announcer').innerHTML = "It is " + data.name + "'s turn"
+                    var playerselect = document.getElementById('player-select')
+                    playerselect.innerHTML = ""
+                    var enemies = null
+                    if (data.side == 'left') {
+                        enemies = document.getElementsByClassName('right-player')
+                    } else {
+                        enemies = document.getElementsByClassName('left-player')
+                    }
+                    for (let i = 0; i < enemies.length; i++) {
+                        var option = document.createElement('option')
+                        option.value = i
+                        option.innerHTML = enemies[i].id
+                        playerselect.append(option)
+                    }
+                })
+            }
+        </script>
+    </body>
+</html>
