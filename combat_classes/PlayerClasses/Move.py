@@ -19,379 +19,6 @@ import random
 import constants as c
 import numpy as np
 
-class Player:
-    def __init__(self, name, muscle, armor, ap, hp, side, movesclass):
-        self.name = name
-        self.__muscle = muscle
-        self.__armor = armor
-        self.__ap = ap
-        self.__hp = hp
-        self.__maxhp = hp
-        self.side = side
-        self.__team = None
-        self.movesclass = movesclass
-        self.debuffs = {}
-        self.__immunity = set()
-        self.width = 120
-        self.height = 120
-        self.x = 0
-        self.y = 0
-        self.image = pg.Surface((self.width, self.height))
-        self.hovering = False
-        self.selected = False
-        self.__missedturns = 0
-        self.__credits = 0
-        self.__opacity = 1
-
-    def __str__(self):
-        return self.name
-    
-    def __repr__(self):
-        return self.__str__()
-
-    def assign_team(self, team):
-        self.__team = team
-
-    def get_team(self):
-        return self.__team
-
-    def newturninit(self): #at the start of everyones turn
-        pass
-
-    def playerturninit(self): #at the start of only this players turn
-        if self.__missedturns > 0:
-            self.__missedturns -= 1
-            return False
-        self.__credits += 5
-        inactive = []
-        for debuff in self.debuffs.values():
-            debuff.take_damage()
-            active = debuff.dec_turns()
-            if not active:
-                inactive.append(debuff.type)
-        for db in inactive:
-            del self.debuffs[db]
-        for move in self.moveset:
-            move.cooldown = max(0, move.cooldown - 1)
-        if not "bleeding" in self.debuffs:
-            self.set_ap(self.get_ap() + 1)
-        return True
-    
-    def playerturnend(self):
-        pass
-    
-    def get_credits(self):
-        return self.__credits
-    
-    def add_credits(self, cred):
-        self.__credits += cred
-
-    def get_muscle(self):
-        return self.__muscle
-    
-    def set_muscle(self, muscle):
-        self.__muscle = muscle
-
-    def get_armor(self):
-        return self.__armor
-    
-    def set_armor(self, armor):
-        self.__armor = armor
-    
-    def get_ap(self):
-        return self.__ap
-    
-    def set_ap(self, ap):
-        self.__ap = ap
-    
-    def get_hp(self):
-        return self.__hp
-    
-    def set_hp(self, hp):
-        self.__hp = hp
-    
-    def get_maxhp(self):
-        return self.__maxhp
-    
-    def set_maxhp(self, maxhp):
-        self.__maxhp = maxhp
-
-    def take_damage(self, damage):
-        self.__hp = min(self.__maxhp, self.__hp - damage)
-    
-    def make_opaque(self):
-        self.__opacity *= 0.8
-
-    def get_opacity(self):
-        return self.__opacity
-    
-    def get_immunities(self):
-        return list(self.__immunity)
-
-    def poison(self, inflictor):
-        if not "poison" in self.debuffs and not "poison" in self.__immunity:
-            self.debuffs["poison"] = DebuffPoison(self, inflictor, 5)
-
-    def cure_poison(self):
-        if "poison" in self.debuffs:
-            del self.debuffs["poison"]
-
-    def get_poisoned_turns(self):
-        if "poison" in self.debuffs:
-            return self.debuffs["poison"].get_turns()
-        else:
-            return 0
-        
-    def immune_poison(self):
-        if not "poison" in self.__immunity:
-            self.__immunity.add("poison")
-        self.cure_poison()
-
-    def fire(self, inflictor):
-        if not "fire" in self.debuffs and not "fire" in self.__immunity:
-            self.debuffs["fire"] = DebuffFire(self, inflictor, 3)
-
-    def get_fire_turns(self):
-        if "fire" in self.debuffs:
-            return self.debuffs["fire"].get_turns()
-        else:
-            return 0
-        
-    def cure_fire(self):
-        if "fire" in self.debuffs:
-            del self.debuffs["fire"]
-
-    def immune_fire(self):
-        if not "fire" in self.__immunity:
-            self.__immunity.add("fire")
-        self.cure_fire()
-
-    def bleed(self, inflictor, turns):
-        if not "bleed" in self.debuffs and not "bleed" in self.__immunity:
-            self.debuffs["bleed"] = DebuffBleed(self, inflictor, turns)
-
-    def get_bleeding_turns(self):
-        if "bleed" in self.debuffs:
-            return self.debuffs["bleed"].get_turns()
-        else:
-            return 0
-    
-    def cure_bleed(self):
-        if "bleed" in self.debuffs:
-            del self.debuffs["bleed"]
-
-    def immune_bleed(self):
-        if not "bleed" in self.__immunity:
-            self.__immunity.add("bleed")
-        self.cure_bleed()
-
-    def confuse(self, inflictor):
-        turns = random.randint(3, 5)
-        self.debuffs["confusion"] = DebuffConfusion(self, inflictor, turns)
-
-    def cure_confusion(self):
-        if "confusion" in self.debuffs:
-            del self.debuffs["confusion"]
-
-    def immune_confusion(self):
-        if not "confusion" in self.__immunity:
-            self.__immunity.add("confusion")
-        self.cure_confusion()
-
-    def miss_turn(self):
-        self.__missedturns += 1
-
-    def get_missed_turns(self):
-        return self.__missedturns
-
-    def draw(self, surface, col, row):
-        font = c.get_font(28)
-        font20 = c.get_font(20)
-        
-        self.x = col
-        self.y = row
-        if self.side == 0:
-            self.image.fill(c.RED)
-        else:
-            self.image.fill(c.GREEN)
-        self.rect = self.image.get_rect(topleft=(self.x, self.y))
-        surface.blit(self.image, self.rect)
-        oprect = pg.Rect(self.x, self.y, self.width, self.height)
-        opsurf = pg.Surface(pg.Rect(oprect).size, pg.SRCALPHA)
-        pg.draw.rect(opsurf, (0, 0, 0, 1-self.__opacity), opsurf.get_rect())
-        surface.blit(opsurf, oprect)
-
-        if self.__hp <= 0:
-            deadrect = pg.Rect(self.x, self.y, self.width, self.height)
-            deadsurf = pg.Surface(pg.Rect(deadrect).size, pg.SRCALPHA)
-            pg.draw.rect(deadsurf, (0, 0, 0, 128), deadsurf.get_rect())
-            surface.blit(deadsurf, deadrect)
-
-        pg.draw.rect(surface, c.RED, pg.Rect(self.x, self.y+self.width+12, self.width * (self.__hp/self.__maxhp), 24)) #health bar
-
-        healthtext = font.render("{}/{}".format(self.__hp, self.__maxhp), True, c.WHITE)
-        surface.blit(healthtext, healthtext.get_rect(topleft=(self.x, self.y + 136)))
-        
-        nametext = font.render(self.name, True, c.WHITE)
-        surface.blit(nametext, nametext.get_rect(topleft=(self.x, self.y-20)))
-
-        if "poison" in self.debuffs:
-            pg.draw.polygon(surface, (50, 170, 0), [[self.x+self.width+5, self.y+15], [self.x+self.width+25, self.y+15], [self.x+self.width+15, self.y]])
-            poisontext = font20.render(str(self.debuffs["poison"].get_turns()), True, c.BLACK)
-            surface.blit(poisontext, poisontext.get_rect(topleft=(self.x+self.width+12, self.y+5)))
-        if "fire" in self.debuffs:
-            pg.draw.polygon(surface, (255, 170, 0), [[self.x+self.width+5, self.y+25], [self.x+self.width+25, self.y+25], [self.x+self.width+15, self.y+40]])
-            firetext = font20.render(str(self.debuffs["fire"].get_turns()), True, c.BLACK)
-            surface.blit(firetext, firetext.get_rect(topleft=(self.x+self.width+12, self.y+25)))
-        if "bleed" in self.debuffs:
-            pg.draw.polygon(surface, (220, 0, 0), [[self.x+self.width+5, self.y+65], [self.x+self.width+25, self.y+65], [self.x+self.width+15, self.y+50]])
-            bleedtext = font20.render(str(self.debuffs["bleed"].get_turns()), True, c.BLACK)
-            surface.blit(bleedtext, bleedtext.get_rect(topleft=(self.x+self.width+12, self.y+55)))
-        if "confusion" in self.debuffs:
-            pg.draw.polygon(surface, (170, 0, 170), [[self.x+self.width+15, self.y+75], [self.x+self.width+25, self.y+83], [self.x+self.width+19, self.y+95], 
-                                                     [self.x+self.width+11, self.y+95], [self.x+self.width+5, self.y+83]])
-            confusetext = font20.render(str(self.debuffs["confusion"].get_turns()), True, c.BLACK)
-            surface.blit(confusetext, confusetext.get_rect(topleft=(self.x+self.width+12, self.y+80)))
-        if self.__missedturns > 0:
-            pg.draw.polygon(surface, (100, 100, 100), [[self.x+self.width+6, self.y+112], [self.x+self.width+6, self.y+106], [self.x+self.width+12, self.y+100], [self.x+self.width+18, self.y+100],
-                                                       [self.x+self.width+24, self.y+106], [self.x+self.width+24, self.y+112], [self.x+self.width+18, self.y+118], [self.x+self.width+12, self.y+118]])
-            misstext = font20.render(str(self.__missedturns), True, c.BLACK)
-            surface.blit(misstext, misstext.get_rect(topleft=(self.x+self.width+12, self.y+104)))
-
-        if self.selected:
-            pg.draw.rect(surface, c.WHITE, pg.Rect(self.x, self.y, self.width, self.height), 3)
-
-    def check_hovering(self, mouse):
-        if self.rect.collidepoint(mouse[0], mouse[1]):
-            self.hovering = True
-            return True
-        else:
-            self.hovering = False
-            return False
-        
-class Debuff:
-    def __init__(self, target, inflictor, turns):
-        self.target = target
-        self.inflictor = inflictor
-        self.turns = turns
-
-    def get_turns(self):
-        return self.turns
-
-    def dec_turns(self):
-        self.turns -= 1
-        if self.turns == 0:
-            return False
-        else:
-            return True #the debuff is still active
-        
-class DebuffPoison(Debuff):
-    def __init__(self, target, inflictor, turns):
-        super().__init__(target, inflictor, turns)
-        self.type = "poison"
-
-    def take_damage(self):
-        self.target.take_damage(max(3 // max(1, self.target.get_muscle() - 1), 1)) #can muscle out the poison
-        if self.inflictor:
-            self.inflictor.add_credits(max(3 // max(1, self.target.get_muscle() - 1), 1))
-
-class DebuffFire(Debuff):
-    def __init__(self, target, inflictor, turns):
-        super().__init__(target, inflictor, turns)
-        self.type = "fire"
-        self.damage = 3
-
-    def take_damage(self):
-        self.target.take_damage(self.damage)
-        if self.inflictor:
-            self.inflictor.add_credits(self.damage)
-
-class DebuffBleed(Debuff):
-    def __init__(self, target, inflictor, turns):
-        super().__init__(target, inflictor, turns)
-        self.type = "bleed"
-        self.damage = 0
-
-    def take_damage(self):
-        self.target.take_damage(self.damage)
-
-class DebuffConfusion(Debuff):
-    def __init__(self, target, inflictor, turns):
-        super().__init__(target, inflictor, turns)
-        self.type = "confusion"
-        self.damage = 0
-
-    def take_damage(self):
-        self.target.take_damage(self.damage)
-        
-class PlayerWarrior(Player):
-    def __init__(self, name, muscle, armor, ap, hp, side, movesclass):
-        super().__init__(name, muscle, armor, ap, hp, side, movesclass)
-        self.moveset = [MoveSword(self), MoveMomentum(self), MoveRandomSlap(self), MovePushups(self)]
-
-class PlayerMage(Player):
-    def __init__(self, name, muscle, armor, ap, hp, side, movesclass):
-        super().__init__(name, muscle, armor, ap, hp, side, movesclass)
-        self.moveset = [MoveHeal(self), MovePoison(self), MoveCure(self), MoveRevive(self), MovePsychic(self), MoveDoubleHeal(self), MoveReviveTeam(self)]
-
-class PlayerShooter(Player):
-    def __init__(self, name, muscle, armor, ap, hp, side, movesclass):
-        super().__init__(name, muscle, armor, ap, hp, side, movesclass)
-        self.moveset = [MoveGunshot(self), MoveRandomFire(self), MoveSnipe(self)]
-
-class PlayerTank(Player):
-    def __init__(self, name, muscle, armor, ap, hp, side, movesclass):
-        super().__init__(name, muscle, armor, ap, hp, side, movesclass)
-        self.moveset = [MoveArmor(self), MoveFlamethrower(self), MoveIntimidate(self)]
-
-class PlayerSurgeon(Player):
-    def __init__(self, name, muscle, armor, ap, hp, side, movesclass):
-        super().__init__(name, muscle, armor, ap, hp, side, movesclass)
-        self.moveset = [MoveBloodTransfusion(self), MoveRevive(self), MovePoisonImmunity(self)]
-
-class PlayerHacker(Player):
-    def __init__(self, name, muscle, armor, ap, hp, side, movesclass):
-        super().__init__(name, muscle, armor, ap, hp, side, movesclass)
-        self.moveset = [MoveGiveAP(self), MoveMissTurn(self), MoveSwapStats(self)]
-
-class PlayerInventor(Player):
-    def __init__(self, name, muscle, armor, ap, hp, side, movesclass):
-        super().__init__(name, muscle, armor, ap, hp, side, movesclass)
-        self.moveset = [MoveFireArmor(self)]
-
-class Team:
-    def __init__(self, side):
-        self.members = []
-        self.side = side
-
-    def add_member(self, member):
-        self.members.append(member)
-
-    def get_members(self):
-        return self.members
-    
-    def set_fire(self):
-        firecount = 0
-        for member in self.members:
-            if member.get_fire_turns() > 0:
-                firecount += 1
-        if firecount > 0:
-            fireno = random.randint(1, (len(self.members)*2) // firecount)
-            if fireno == 1:
-                randmember = random.choice(self.members)
-                if not "fire" in randmember.debuffs and not "fire" in randmember.get_immunities():
-                    randmember.fire(None)
-
-    def team_dead(self):
-        deadcount = 0
-        for member in self.members:
-            if member.get_hp() <= 0:
-                deadcount += 1
-        if deadcount == len(self.members):
-            return True
-        else:
-            return False
-    
 class Move:
     def __init__(self):
         self.width = 150
@@ -399,19 +26,24 @@ class Move:
         self.x = 0
         self.y = 0
         self.image = pg.Surface((self.width, self.height))
+        self.description = ""
+        self.name = ""
         self.hovering = False
         self.selected = False
         self.credit_cost = 0
         self.cooldown = 0
+        self.targettype = "specified"
+        self.nospecifiedplayers = 1
+        self.apcostdependentontarget = False
 
     def use_move(self, target):
         pass
 
     def calculate_ap_cost(self, target):
-        pass
+        return int(1)
 
     def get_no_turns(self):
-        pass
+        return int(1)
 
     def draw_move(self, surface, col, row, moveselected):
         self.x = col
@@ -461,7 +93,9 @@ class Move:
         else:
             self.hovering = False
             return None
-        
+
+# region Warrior moves
+
 class MoveSword(Move):
     def __init__(self, user):
         super().__init__()
@@ -473,6 +107,7 @@ class MoveSword(Move):
         self.targetside = [(self.user.side + 1) % 2]
         self.targettype = "specified" #for this move, a specific player needs to be selected
         self.nospecifiedplayers = 1
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -507,6 +142,7 @@ class MoveMomentum(Move):
         self.targetside = [(self.user.side + 1) % 2]
         self.nospecifiedplayers = 0
         self.targettype = "unspecified" #since this move affects all opposing players, no players have to be specified
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -514,19 +150,18 @@ class MoveMomentum(Move):
     def calculate_ap_cost(self, target):
         return self.ap_cost
 
-    def use_move(self, targets):
+    #targets*
+    def use_move(self, target):
         if "confusion" in self.user.debuffs:
             confusechance = random.randint(0, 2)
             if confusechance == 1:
                 for mate in self.user.get_team().get_members():
                     mate.take_damage(mate.get_muscle())
                 return
-        for target in targets:
-            opacity = target.get_opacity()
-            hit = random.random()
-            if hit < opacity:
-                target.take_damage(target.get_muscle())
-                self.user.add_credits(target.get_muscle())
+        for tar in target:
+            opacity = tar.get_opacity()
+            tar.take_damage(int(tar.get_muscle()*opacity))
+            self.user.add_credits(int(tar.get_muscle()*opacity))
 
 class MoveRandomSlap(Move):
     def __init__(self, user):
@@ -538,6 +173,7 @@ class MoveRandomSlap(Move):
         self.targetside = [(self.user.side + 1) % 2]
         self.targettype = "specified"
         self.nospecifiedplayers = 1
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         turns = 5
@@ -565,7 +201,7 @@ class MoveRandomSlap(Move):
         hit = random.random()
         if hit < opacity:
             target[0].take_damage(2)
-            self.user.add_credits(2)
+            self.user.add_credits(1)
             confusechance = random.randint(0, 6)
             if confusechance == 1:
                 if not "confusion" in target[0].debuffs and not "confusion" in target[0].get_immunities():
@@ -581,6 +217,7 @@ class MovePushups(Move):
         self.targetside = [self.user.side]
         self.targettype = "unspecified"
         self.nospecifiedplayers = 0
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -594,7 +231,57 @@ class MovePushups(Move):
             if confusechance == 1:
                 return #if the user is confused they may not do any pushups womp womp
         self.user.set_muscle(self.user.get_muscle() + 2)
-    
+
+class MoveSitups(Move):
+    def __init__(self, user):
+        super().__init__()
+        self.user = user
+        self.name = 'Situps'
+        self.description = 'Do a number of situps, improving your chances of ducking certain attacks. Increases opacity.'
+        self.ap_cost = 3
+        self.targetside = [self.user.side]
+        self.targettype = "unspecified"
+        self.nospecifiedplayers = 0
+        self.credit_cost = 15
+        self.apcostdependentontarget = False
+
+    def get_no_turns(self):
+        return 1
+
+    def calculate_ap_cost(self, target):
+        return self.ap_cost
+
+    def use_move(self, target):
+        self.user.make_opaque()
+
+class MoveWarriorScream(Move):
+    def __init__(self, user):
+        super().__init__()
+        self.user = user
+        self.name = "Warrior Scream"
+        self.description = "Let out your loudest scream. A random player on the opposing team will be too busy blocking their ears to make their move, thus missing it."
+        self.ap_cost = 3
+        self.targetside = [(self.user.side + 1) % 2]
+        self.targettype = "unspecified"
+        self.nospecifiedplayers = 0
+        self.credit_cost = 20
+        self.apcostdependentontarget = False
+
+    def get_no_turns(self):
+        return 1
+
+    def calculate_ap_cost(self, target):
+        return self.ap_cost
+
+    #targets*
+    def use_move(self, target):
+        random_target = random.choice(target)
+        random_target.miss_turn()
+
+# endregion
+
+# region Mage moves
+
 class MoveHeal(Move):
     def __init__(self, user):
         super().__init__()
@@ -605,6 +292,7 @@ class MoveHeal(Move):
         self.targetside = [self.user.side]
         self.targettype = "specified"
         self.nospecifiedplayers = 1
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -632,6 +320,7 @@ class MovePoison(Move):
         self.targetside = [(self.user.side + 1) % 2]
         self.targettype = "specified"
         self.nospecifiedplayers = 1
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -661,12 +350,16 @@ class MoveRevive(Move):
         self.targetside = [self.user.side]
         self.targettype = "specified"
         self.nospecifiedplayers = 1
+        self.apcostdependentontarget = True
 
     def get_no_turns(self):
         return 1
     
     def calculate_ap_cost(self, target):
-        return (target[0].get_hp() // 10) * -1
+        if target[0].get_hp() <= 0:
+            return (target[0].get_hp() // 6) * -1
+        else:
+            return 0
 
     def use_move(self, target):
         if target[0].get_hp() <= 0:
@@ -685,6 +378,7 @@ class MovePsychic(Move):
         self.targettype = "unspecified"
         self.nospecifiedplayers = 0
         self.credit_cost = 20
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -707,6 +401,7 @@ class MoveReviveTeam(Move):
         self.targettype = "unspecified"
         self.nospecifiedplayers = 1
         self.credit_cost = 50
+        self.apcostdependentontarget = True
 
     def get_no_turns(self):
         return 1
@@ -734,6 +429,7 @@ class MoveCure(Move):
         self.targetside = [self.user.side]
         self.targettype = "specified"
         self.nospecifiedplayers = 1
+        self.apcostdependentontarget = True
 
     def get_no_turns(self):
         return 1
@@ -763,6 +459,7 @@ class MoveDoubleHeal(Move):
         self.targettype = "specified"
         self.nospecifiedplayers = 1
         self.credit_cost = 35
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -774,6 +471,10 @@ class MoveDoubleHeal(Move):
         target[0].take_damage(-10)
         self.user.add_credits(10)
 
+# endregion
+
+# region Shooter moves
+
 class MoveGunshot(Move):
     def __init__(self, user):
         super().__init__()
@@ -784,6 +485,7 @@ class MoveGunshot(Move):
         self.targetside = [(self.user.side + 1) % 2]
         self.targettype = "specified"
         self.nospecifiedplayers = 1
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -792,8 +494,8 @@ class MoveGunshot(Move):
         return self.ap_cost
 
     def use_move(self, target):
-        target[0].take_damage(int(5 / (target[0].get_armor() * 1.2)))
-        self.user.add_credits(int(5 / (target[0].get_armor() * 1.2)))
+        target[0].take_damage(int(8 / (target[0].get_armor() * 1.2)))
+        self.user.add_credits(int(8 / (target[0].get_armor() * 1.2)))
 
 class MoveRandomFire(Move):
     def __init__(self, user):
@@ -805,6 +507,7 @@ class MoveRandomFire(Move):
         self.targetside = [(self.user.side + 1) % 2]
         self.targettype = "unspecified"
         self.nospecifiedplayers = 0
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 6
@@ -812,12 +515,13 @@ class MoveRandomFire(Move):
     def calculate_ap_cost(self, target):
         return self.ap_cost
 
-    def use_move(self, targets):
+    #targets*
+    def use_move(self, target):
         hitplayer = random.randint(0, 8)
-        if hitplayer < len(targets):
-            random_no = random.randint(0, len(targets) - 1)
-            armor = targets[random_no].get_armor()
-            targets[random_no].take_damage(max(5 // armor, 1))
+        if hitplayer < len(target):
+            random_no = random.randint(0, len(target) - 1)
+            armor = target[random_no].get_armor()
+            target[random_no].take_damage(max(5 // armor, 1))
             self.user.add_credits(max(5 // armor, 1))
 
 class MoveSnipe(Move):
@@ -825,13 +529,14 @@ class MoveSnipe(Move):
         super().__init__()
         self.user = user
         self.name = "Snipe"
-        self.description = "Instakill, cannot use it twice in a row though"
+        self.description = "Instakill. There is a 1/4 chance of missing, but either way you cannot use it twice in a row."
         self.ap_cost = 5
         self.targetside = [(self.user.side + 1) % 2]
         self.targettype = "specified"
         self.nospecifiedplayers = 1
         self.credit_cost = 15
         self.cooldown = 0
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -840,15 +545,53 @@ class MoveSnipe(Move):
         return self.ap_cost
 
     def use_move(self, target):
+        self.cooldown += 2
         if "confusion" in self.user.debuffs:
             confusechance = random.randint(0, 2)
             if confusechance == 1:
                 target[0].take_damage(min(3, target[0].get_hp()))
                 self.user.add_credits(min(3, target[0].get_hp()))
                 return
-        target[0].take_damage(target[0].get_hp())
-        self.user.add_credits(target[0].get_hp())
-        self.cooldown += 2
+        else:
+            misschance = random.randint(0, 3)
+            if misschance != 1:
+                target[0].take_damage(target[0].get_hp())
+                self.user.add_credits(target[0].get_hp())
+
+class MoveGrenade(Move):
+    def __init__(self, user):
+        super().__init__()
+        self.user = user
+        self.name = "Grenade"
+        self.description = "Throw a grenade at the other team. However, you take half of the damage of whoever took the most damage on the opposing team."
+        self.ap_cost = 3
+        self.targetside = [(self.user.side + 1) % 2]
+        self.targettype = "unspecified"
+        self.nospecifiedplayers = 0
+        self.credit_cost = 20
+        self.apcostdependentontarget = False
+
+    def get_no_turns(self):
+        return 1
+
+    def calculate_ap_cost(self, target):
+        return self.ap_cost
+
+    #targets*
+    def use_move(self, target):
+        most_damage = 0
+        for tar in target:
+            tar_opacity = tar.get_opacity()
+            tar_dmg = int((15 - tar.get_armor()) * tar_opacity)
+            if tar_dmg > most_damage:
+                most_damage = tar_dmg
+            tar.take_damage(tar_dmg)
+            self.user.add_credits(tar_dmg)
+        self.user.take_damage(most_damage // 2)
+
+# endregion
+
+# region Tank moves
 
 class MoveArmor(Move):
     def __init__(self, user):
@@ -860,6 +603,7 @@ class MoveArmor(Move):
         self.targetside = [self.user.side]
         self.targettype = "unspecified"
         self.nospecifiedplayers = 0
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -880,6 +624,7 @@ class MoveFlamethrower(Move):
         self.targetside = [(self.user.side + 1) % 2]
         self.targettype = "specified"
         self.nospecifiedplayers = 1
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -900,6 +645,7 @@ class MoveIntimidate(Move):
         self.targetside = [(self.user.side + 1) % 2]
         self.targettype = "specified"
         self.nospecifiedplayers = 1
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -909,6 +655,10 @@ class MoveIntimidate(Move):
     
     def use_move(self, target):
         target[0].set_muscle(max(0, target[0].get_muscle() - 1))
+
+# endregion
+
+# region Surgeon moves
 
 class MoveBloodTransfusion(Move):
     def __init__(self, user):
@@ -920,6 +670,7 @@ class MoveBloodTransfusion(Move):
         self.targetside = [self.user.side]
         self.targettype = "specified"
         self.nospecifiedplayers = 1
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -941,6 +692,7 @@ class MovePoisonImmunity(Move):
         self.targetside = [self.user.side]
         self.targettype = "specified"
         self.nospecifiedplayers = 1
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -950,17 +702,22 @@ class MovePoisonImmunity(Move):
     
     def use_move(self, target):
         target[0].immune_poison()
+
+# endregion
+
+# region Hacker moves
     
 class MoveOpacity(Move):
     def __init__(self, user):
         super().__init__()
         self.user = user
-        self.name = "Poison Immunity"
+        self.name = "Opacity"
         self.description = "Increase your opacity, making you harder to hit"
         self.ap_cost = 2
         self.targetside = [self.user.side]
         self.targettype = "unspecified"
         self.nospecifiedplayers = 0
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -981,6 +738,7 @@ class MoveMissTurn(Move):
         self.targetside = [(self.user.side + 1) % 2]
         self.targettype = "specified"
         self.nospecifiedplayers = 1
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -1001,6 +759,7 @@ class MoveGiveAP(Move):
         self.targetside = [self.user.side]
         self.targettype = "unspecified"
         self.nospecifiedplayers = 0
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -1017,10 +776,11 @@ class MoveSwapStats(Move):
         self.user = user
         self.name = "Swap Stats"
         self.description = "Swap the stats - muscle, armour, HP, max HP, AP - of any 2 players"
-        self.ap_cost = 2
+        self.ap_cost = 3
         self.targetside = [0, 1]
         self.targettype = "specified"
         self.nospecifiedplayers = 2
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -1028,24 +788,29 @@ class MoveSwapStats(Move):
     def calculate_ap_cost(self, target):
         return self.ap_cost
 
-    def use_move(self, targets):
-        tempmusc = targets[0].get_muscle()
-        temparm = targets[0].get_armor()
-        temphp = targets[0].get_hp()
-        tempmaxhp = targets[0].get_maxhp()
-        tempap = targets[0].get_ap()
+    #target*
+    def use_move(self, target):
+        tempmusc = target[0].get_muscle()
+        temparm = target[0].get_armor()
+        temphp = target[0].get_hp()
+        tempmaxhp = target[0].get_maxhp()
+        tempap = target[0].get_ap()
 
-        targets[0].set_muscle(targets[1].get_muscle())
-        targets[0].set_armor(targets[1].get_armor())
-        targets[0].set_maxhp(targets[1].get_maxhp())
-        targets[0].set_hp(targets[1].get_hp())
-        targets[0].set_ap(targets[1].get_ap())
+        target[0].set_muscle(target[1].get_muscle())
+        target[0].set_armor(target[1].get_armor())
+        target[0].set_maxhp(target[1].get_maxhp())
+        target[0].set_hp(target[1].get_hp())
+        target[0].set_ap(target[1].get_ap())
 
-        targets[1].set_muscle(tempmusc)
-        targets[1].set_armor(temparm)
-        targets[1].set_maxhp(tempmaxhp)
-        targets[1].set_hp(temphp)
-        targets[1].set_ap(tempap)
+        target[1].set_muscle(tempmusc)
+        target[1].set_armor(temparm)
+        target[1].set_maxhp(tempmaxhp)
+        target[1].set_hp(temphp)
+        target[1].set_ap(tempap)
+
+# endregion
+
+# region Inventor moves
 
 class MoveFireArmor(Move):
     def __init__(self, user):
@@ -1057,6 +822,7 @@ class MoveFireArmor(Move):
         self.targetside = [0, 1]
         self.targettype = "specified"
         self.nospecifiedplayers = 1
+        self.apcostdependentontarget = False
 
     def get_no_turns(self):
         return 1
@@ -1066,3 +832,5 @@ class MoveFireArmor(Move):
     
     def use_move(self, target):
         target[0].immune_fire()
+
+# endregion

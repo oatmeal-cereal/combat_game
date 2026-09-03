@@ -1,11 +1,21 @@
 import pygame as pg
 import sys
-import combat_classes
 import random
+
+from combat_classes.Player import *
 
 import constants as c
 
 SCREEN = pg.display.set_mode((c.WIDTH, c.HEIGHT), pg.FULLSCREEN)
+
+def display_opacity(opacity):
+    opacity = str(opacity)
+    endings = [".000000001", ".00000001", ".0000001", ".000001", ".00001", ".0001", ".001"]
+    for end in endings:
+        if opacity.endswith(end):
+            opacity.replace(end, "")
+            return opacity
+    return opacity
 
 class Game:
     def __init__(self):
@@ -13,8 +23,8 @@ class Game:
         self.screen = SCREEN
         self.clock = pg.time.Clock()
         self.load_data()
-        self.left_team = combat_classes.Team(0)
-        self.right_team = combat_classes.Team(1)
+        self.left_team = Team(0)
+        self.right_team = Team(1)
         self.player_queue = []
         self.turn_player = None
         self.hoveringplayer = None
@@ -30,25 +40,25 @@ class Game:
         for player in playerviews:
             newplayer = None
             if player.movesclass == 0:
-                newplayer = combat_classes.PlayerWarrior(player.name, player.char_number_variables['muscle'], player.char_number_variables['armor'], 
+                newplayer = PlayerWarrior(player.name, player.char_number_variables['muscle'], player.char_number_variables['armor'], 
                                               player.char_number_variables['ap'], player.char_number_variables['hp'], player.side, player.movesclass)
             elif player.movesclass == 1:
-                newplayer = combat_classes.PlayerMage(player.name, player.char_number_variables['muscle'], player.char_number_variables['armor'], 
+                newplayer = PlayerMage(player.name, player.char_number_variables['muscle'], player.char_number_variables['armor'], 
                                               player.char_number_variables['ap'], player.char_number_variables['hp'], player.side, player.movesclass)
             elif player.movesclass == 2:
-                newplayer = combat_classes.PlayerShooter(player.name, player.char_number_variables['muscle'], player.char_number_variables['armor'], 
+                newplayer = PlayerShooter(player.name, player.char_number_variables['muscle'], player.char_number_variables['armor'], 
                                               player.char_number_variables['ap'], player.char_number_variables['hp'], player.side, player.movesclass)
             elif player.movesclass == 3:
-                newplayer = combat_classes.PlayerTank(player.name, player.char_number_variables['muscle'], player.char_number_variables['armor'], 
+                newplayer = PlayerTank(player.name, player.char_number_variables['muscle'], player.char_number_variables['armor'], 
                                               player.char_number_variables['ap'], player.char_number_variables['hp'], player.side, player.movesclass)
             elif player.movesclass == 4:
-                newplayer = combat_classes.PlayerSurgeon(player.name, player.char_number_variables['muscle'], player.char_number_variables['armor'], 
+                newplayer = PlayerSurgeon(player.name, player.char_number_variables['muscle'], player.char_number_variables['armor'], 
                                               player.char_number_variables['ap'], player.char_number_variables['hp'], player.side, player.movesclass)
             elif player.movesclass == 5:
-                newplayer = combat_classes.PlayerHacker(player.name, player.char_number_variables['muscle'], player.char_number_variables['armor'], 
+                newplayer = PlayerHacker(player.name, player.char_number_variables['muscle'], player.char_number_variables['armor'], 
                                               player.char_number_variables['ap'], player.char_number_variables['hp'], player.side, player.movesclass)
             elif player.movesclass == 6:
-                newplayer = combat_classes.PlayerInventor(player.name, player.char_number_variables['muscle'], player.char_number_variables['armor'], 
+                newplayer = PlayerInventor(player.name, player.char_number_variables['muscle'], player.char_number_variables['armor'], 
                                               player.char_number_variables['ap'], player.char_number_variables['hp'], player.side, player.movesclass)
             self.player_queue.append(newplayer)
             if newplayer.side == 0:
@@ -187,8 +197,10 @@ class Game:
         hovering_player_info.blit(hp, hp.get_rect(topleft=(4,90)))
         cls = font32.render("Class:", True, c.BLACK)
         hovering_player_info.blit(cls, cls.get_rect(topleft=(4,120)))
+        opacity = font32.render("Opacity:", True, c.BLACK)
+        hovering_player_info.blit(opacity, opacity.get_rect(topleft=(4,150)))
         immunity = font32.render("Immune to:", True, c.BLACK)
-        hovering_player_info.blit(immunity, immunity.get_rect(topleft=(4, 150)))
+        hovering_player_info.blit(immunity, immunity.get_rect(topleft=(4, 180)))
 
         move_button = Button(30, 280, 200, 80, font40, "MAKE MOVE", True, info_screen_container, info_screen_container_rect)
 
@@ -202,6 +214,27 @@ class Game:
             cost = self.selectedmove.calculate_ap_cost(self.selectedplayers)
             costtext = font32.render("AP cost: " + str(cost), True, c.BLACK)
             info_screen_container.blit(costtext, costtext.get_rect(topleft=(160, 170)))
+        if self.selectedmove and not self.selectedplayers:
+            #if a move is selected but the AP cost depends on target
+            if self.selectedmove.apcostdependentontarget:
+                costtext = font32.render("Select a target to calculate AP cost", True, c.BLACK)
+                info_screen_container.blit(costtext, costtext.get_rect(topleft=(160, 170)))
+            #otherwise just display the AP cost
+            else:
+                cost = self.selectedmove.calculate_ap_cost(self.selectedplayers)
+                costtext = font32.render("AP cost: " + str(cost), True, c.BLACK)
+                info_screen_container.blit(costtext, costtext.get_rect(topleft=(160, 170)))
+        #if just hovering over a move without having selected any yet...
+        if self.hoveringmove and not self.selectedmove:
+            #if no players are selected but the AP cost depends on target
+            if not self.selectedplayers and self.hoveringmove.apcostdependentontarget:
+                costtext = font32.render("Select a target to calculate AP cost", True, c.BLACK)
+                info_screen_container.blit(costtext, costtext.get_rect(topleft=(160, 170)))
+            #but if it doesn't, just display the AP cost
+            if not self.hoveringmove.apcostdependentontarget:
+                cost = self.hoveringmove.calculate_ap_cost(self.selectedplayers)
+                costtext = font32.render("AP cost: " + str(cost), True, c.BLACK)
+                info_screen_container.blit(costtext, costtext.get_rect(topleft=(160, 170)))
 
         if self.hoveringplayer:
             spname = font32.render(str(self.hoveringplayer.name), True, c.BLACK) #hovering player name
@@ -214,18 +247,20 @@ class Game:
             hovering_player_info.blit(sphp, sphp.get_rect(topleft=(160, 90)))
             spclass = font32.render(c.classes[self.hoveringplayer.movesclass], True, c.BLACK)
             hovering_player_info.blit(spclass, spclass.get_rect(topleft=(90, 120)))
+            opacity = font32.render(str(round(self.hoveringplayer.get_opacity(), 3)), True, c.BLACK)
+            hovering_player_info.blit(opacity, opacity.get_rect(topleft=(100, 150)))
             spimmunities = sorted(self.hoveringplayer.get_immunities(), key=len)
             if len(spimmunities) == 1:
                 spimmune = font32.render(spimmunities[0], True, c.BLACK)
-                hovering_player_info.blit(spimmune, spimmune.get_rect(topleft=(130, 150)))
+                hovering_player_info.blit(spimmune, spimmune.get_rect(topleft=(130, 180)))
             elif len(spimmunities) == 2:
                 spimmune = font32.render(", ".join(spimmunities), True, c.BLACK)
-                hovering_player_info.blit(spimmune, spimmune.get_rect(topleft=(130, 150)))
+                hovering_player_info.blit(spimmune, spimmune.get_rect(topleft=(130, 210)))
             elif len(spimmunities) > 2:
                 spimmune1 = font32.render(", ".join(spimmunities[:2]), True, c.BLACK)
-                hovering_player_info.blit(spimmune1, spimmune1.get_rect(topleft=(130, 150)))
+                hovering_player_info.blit(spimmune1, spimmune1.get_rect(topleft=(130, 180)))
                 spimmune1 = font32.render(", ".join(spimmunities[2:]), True, c.BLACK)
-                hovering_player_info.blit(spimmune1, spimmune1.get_rect(topleft=(4, 180)))
+                hovering_player_info.blit(spimmune1, spimmune1.get_rect(topleft=(4, 210)))
 
         info_screen_container.blit(hovering_player_info, hovering_player_info.get_rect(topright=(c.WIDTH,0)))
 
